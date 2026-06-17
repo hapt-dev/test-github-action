@@ -6,7 +6,6 @@ import (
 
 	"strconv"
 	"strings"
-	"sync"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // load pgx driver for PostgreSQL
 	"github.com/jmoiron/sqlx"
@@ -14,12 +13,7 @@ import (
 	"github.com/phamtuanha21092003/golang-to-ser/pkg/config"
 )
 
-var (
-	SqlxConn *SqlxDatabase
-	once     sync.Once
-)
-
-// DB holds the database
+// SqlxDatabase holds the database connection.
 type SqlxDatabase struct {
 	*sqlx.DB
 }
@@ -36,28 +30,32 @@ type Columns struct {
 	Extra      string `db:"extra" json:"extra"`
 }
 
-// connect sets the db client of database using configuration
-func NewDatabaseConn() *SqlxDatabase {
-	once.Do(func() {
-		cfg := config.DBCfg()
-		db, err := sqlx.Connect("pgx", cfg.DBUri)
-		if err != nil {
-			panic(err)
-		}
-		// connection pool settings
-		db.SetMaxOpenConns(cfg.MaxOpenConn)
-		db.SetMaxIdleConns(cfg.MaxIdleConn)
-		db.SetConnMaxLifetime(cfg.MaxConnIdletime)
-		db.SetConnMaxLifetime(cfg.MaxConnLifetime)
-		// Try to ping database.
-		SqlxConn = &SqlxDatabase{db}
-		if err := db.Ping(); err != nil {
-			defer db.Close() // close database connection
-			panic(err)
-		}
-	})
-	return SqlxConn
+// NewDatabaseConn creates a database connection from configuration.
+func NewDatabaseConn(cfg *config.DB) (*SqlxDatabase, error) {
+	db, err := sqlx.Connect("pgx", cfg.DBUri)
+	if err != nil {
+		return nil, fmt.Errorf("connect database: %w", err)
+	}
 
+	if cfg.MaxOpenConn > 0 {
+		db.SetMaxOpenConns(cfg.MaxOpenConn)
+	}
+	if cfg.MaxIdleConn > 0 {
+		db.SetMaxIdleConns(cfg.MaxIdleConn)
+	}
+	if cfg.MaxConnIdletime > 0 {
+		db.SetConnMaxIdleTime(cfg.MaxConnIdletime)
+	}
+	if cfg.MaxConnLifetime > 0 {
+		db.SetConnMaxLifetime(cfg.MaxConnLifetime)
+	}
+
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("ping database: %w", err)
+	}
+
+	return &SqlxDatabase{DB: db}, nil
 }
 
 func (e *SqlxDatabase) Begin() (*sqlx.Tx, error) {

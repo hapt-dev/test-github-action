@@ -30,6 +30,9 @@ func LoadDBCfg() {
 	db.RedisUri = os.Getenv("REDIS_URL_CACHE")
 	db.RedisTokenUri = os.Getenv("REDIS_URL_TOKEN")
 	db.DBUri = os.Getenv("DB_URI")
+	if db.DBUri == "" {
+		db.DBUri = "postgres://postgres:123456@localhost:5432/home?sslmode=disable"
+	}
 	db.Debug, _ = strconv.ParseBool(os.Getenv("DB_DEBUG"))
 	db.MaxOpenConn, _ = strconv.Atoi(os.Getenv("DB_MAX_OPEN_CONNECTIONS"))
 	db.MaxIdleConn, _ = strconv.Atoi(os.Getenv("DB_MAX_IDLE_CONNECTIONS"))
