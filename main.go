@@ -22,7 +22,7 @@ const (
 	workers = 8
 )
 
-var productIDs []uuid.UUID
+var productIDs = make([]uuid.UUID, totalProducts)
 
 func main() {
 
@@ -61,7 +61,7 @@ func main() {
 		panic(err)
 	}
 
-	fmt.Println("connected")
+	fmt.Println("postgres connected")
 
 	seedProducts(ctx, db)
 
@@ -91,29 +91,27 @@ func seedProducts(
 
 	fmt.Println("products")
 
-	productIDs =
-		make(
-			[]uuid.UUID,
-			0,
-			totalProducts,
-		)
-
 	jobs := make(chan int)
 
 	var wg sync.WaitGroup
 
-	for i := 0; i < workers; i++ {
+	for w := 0; w < workers; w++ {
 
 		wg.Add(1)
 
-		go func() {
+		go func(seed int) {
 
 			defer wg.Done()
 
+			r := rand.New(
+				rand.NewSource(
+					int64(seed) + time.Now().UnixNano(),
+				),
+			)
+
 			for start := range jobs {
 
-				query :=
-					`
+				query := `
 				INSERT INTO products
 				(
 					id,
@@ -133,17 +131,11 @@ func seedProducts(
 				for i := start; i < start+chunkSize &&
 					i <= totalProducts; i++ {
 
-					id :=
-						newUUID()
+					id := newUUID()
 
-					productIDs =
-						append(
-							productIDs,
-							id,
-						)
+					productIDs[i-1] = id
 
-					pos :=
-						len(args) + 1
+					pos := len(args) + 1
 
 					values = append(
 						values,
@@ -170,9 +162,9 @@ func seedProducts(
 
 						uuid.NewString(),
 
-						"demo",
+						"demo product",
 
-						rand.Float64()*1000,
+						r.Float64()*1000,
 
 						"ACTIVE",
 					)
@@ -192,14 +184,13 @@ func seedProducts(
 
 			}
 
-		}()
+		}(w)
 
 	}
 
 	for i := 1; i <= totalProducts; i += chunkSize {
 
 		jobs <- i
-
 	}
 
 	close(jobs)
@@ -220,18 +211,23 @@ func seedInventories(
 
 	var wg sync.WaitGroup
 
-	for i := 0; i < workers; i++ {
+	for w := 0; w < workers; w++ {
 
 		wg.Add(1)
 
-		go func() {
+		go func(seed int) {
 
 			defer wg.Done()
 
+			r := rand.New(
+				rand.NewSource(
+					int64(seed) + time.Now().UnixNano(),
+				),
+			)
+
 			for start := range jobs {
 
-				query :=
-					`
+				query := `
 				INSERT INTO inventories
 				(
 					id,
@@ -249,11 +245,7 @@ func seedInventories(
 				for i := start; i < start+chunkSize &&
 					i <= totalProducts; i++ {
 
-					productID :=
-						productIDs[i-1]
-
-					pos :=
-						len(args) + 1
+					pos := len(args) + 1
 
 					values = append(
 						values,
@@ -271,9 +263,9 @@ func seedInventories(
 
 						newUUID(),
 
-						productID,
+						productIDs[i-1],
 
-						rand.Intn(1000),
+						r.Intn(1000),
 
 						0,
 					)
@@ -293,14 +285,13 @@ func seedInventories(
 
 			}
 
-		}()
+		}(w)
 
 	}
 
 	for i := 1; i <= totalProducts; i += chunkSize {
 
 		jobs <- i
-
 	}
 
 	close(jobs)
@@ -321,18 +312,23 @@ func seedOrders(
 
 	var wg sync.WaitGroup
 
-	for i := 0; i < workers; i++ {
+	for w := 0; w < workers; w++ {
 
 		wg.Add(1)
 
-		go func() {
+		go func(seed int) {
 
 			defer wg.Done()
 
+			r := rand.New(
+				rand.NewSource(
+					int64(seed) + time.Now().UnixNano(),
+				),
+			)
+
 			for productIndex := range jobs {
 
-				orderQuery :=
-					`
+				orderQuery := `
 				INSERT INTO orders
 				(
 					id,
@@ -343,8 +339,7 @@ func seedOrders(
 				VALUES
 				`
 
-				itemQuery :=
-					`
+				itemQuery := `
 				INSERT INTO order_items
 				(
 					id,
@@ -376,66 +371,62 @@ func seedOrders(
 					pos :=
 						len(orderArgs) + 1
 
-					orderValues =
-						append(
-							orderValues,
-							fmt.Sprintf(
-								"($%d,$%d,$%d,$%d)",
-								pos,
-								pos+1,
-								pos+2,
-								pos+3,
-							),
-						)
+					orderValues = append(
+						orderValues,
+						fmt.Sprintf(
+							"($%d,$%d,$%d,$%d)",
+							pos,
+							pos+1,
+							pos+2,
+							pos+3,
+						),
+					)
 
-					orderArgs =
-						append(
-							orderArgs,
+					orderArgs = append(
+						orderArgs,
 
-							orderID,
+						orderID,
 
-							newUUID(),
+						newUUID(),
 
-							randomStatus(),
+						randomStatus(),
 
-							rand.Float64()*5000,
-						)
+						r.Float64()*5000,
+					)
 
-					for j := 0; j < rand.Intn(5)+1; j++ {
+					for j := 0; j < r.Intn(5)+1; j++ {
 
 						pos =
 							len(itemArgs) + 1
 
-						itemValues =
-							append(
-								itemValues,
-								fmt.Sprintf(
-									"($%d,$%d,$%d,$%d,$%d,$%d)",
-									pos,
-									pos+1,
-									pos+2,
-									pos+3,
-									pos+4,
-									pos+5,
-								),
-							)
+						itemValues = append(
+							itemValues,
+							fmt.Sprintf(
+								"($%d,$%d,$%d,$%d,$%d,$%d)",
+								pos,
+								pos+1,
+								pos+2,
+								pos+3,
+								pos+4,
+								pos+5,
+							),
+						)
 
-						itemArgs =
-							append(
-								itemArgs,
+						itemArgs = append(
+							itemArgs,
 
-								newUUID(),
+							newUUID(),
 
-								orderID,
+							orderID,
 
-								productID,
+							productID,
 
-								"product",
+							"product",
 
-								rand.Float64()*1000,
+							r.Float64()*1000,
 
-								rand.Intn(10)+1,
-							)
+							r.Intn(10)+1,
+						)
 
 					}
 
@@ -465,7 +456,7 @@ func seedOrders(
 
 			}
 
-		}()
+		}(w)
 
 	}
 
